@@ -1,0 +1,70 @@
+name: Sign generic Shortcut with HubSign
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sign:
+    if: github.event.repository.private == false && github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify compiler and build unsigned file
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$(uname -m)" in
+            arm64) arch=arm64; digest=745f96c60d09406725ad5ef846307fddd3a965c3dcf52b70b552895509a340ec ;;
+            x86_64) arch=x86_64; digest=637bf9ef7e9ad6abc66bc15dd20d4f671db428bddbd8f8fb7e42baa16ebe0873 ;;
+            *) exit 1 ;;
+          esac
+          tmp="$RUNNER_TEMP/apple-shortcut-build"
+          mkdir -p "$tmp/compiler" dist
+          curl --fail --silent --show-error --location --max-time 45 \
+            "https://github.com/electrikmilk/cherri/releases/download/v2.4.0/cherri_darwin-$arch.zip" \
+            --output "$tmp/cherri.zip"
+          printf '%s  %s\n' "$digest" "$tmp/cherri.zip" | shasum -a 256 --check
+          unzip -q "$tmp/cherri.zip" -d "$tmp/compiler"
+          compiler=""
+          while IFS= read -r candidate; do
+            if file -b "$candidate" | grep -q 'Mach-O'; then
+              compiler="$candidate"
+              break
+            fi
+          done < <(find "$tmp/compiler" -type f -iname 'cherri*' -print)
+          if [ -z "$compiler" ]; then echo 'No Cherri executable was found in the pinned archive'; exit 1; fi
+          chmod +x "$compiler"
+          mkdir -p "$tmp/source"
+          cp "$GITHUB_WORKSPACE/mail-input-check.cherri" "$tmp/source/"
+          "$compiler" "$tmp/source/mail-input-check.cherri" --skip-sign
+          generated="$(find "$tmp/source" -maxdepth 1 -type f -name '*_unsigned.shortcut' -print)"
+          if [ ! -s "$generated" ]; then echo 'Cherri did not emit a single unsigned Shortcut'; exit 1; fi
+          cp "$generated" "$tmp/unsigned.shortcut"
+      - name: Sign with authorized HubSign
+        shell: bash
+        env:
+          ROUTINEHUB_API_KEY: ${{ secrets.ROUTINEHUB_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$ROUTINEHUB_API_KEY" ]; then echo 'Missing ROUTINEHUB_API_KEY repository secret'; exit 1; fi
+          unsigned="$RUNNER_TEMP/apple-shortcut-build/unsigned.shortcut"
+          signed="dist/Orendrix-Text-Mail-Input-Check.shortcut"
+          curl --silent --show-error --fail --max-time 40 --proto '=https' \
+            --form-string 'shortcut_name=Orendrix Text Mail Input Check' \
+            --form-string "api_key=$ROUTINEHUB_API_KEY" \
+            --form "shortcut_file=@$unsigned;filename=Orendrix-Text-Mail-Input-Check.shortcut" \
+            --output "$signed" https://routinehub.co/api/v1/sign-shortcut
+          test "$(head -c 4 "$signed")" = AEA1
+          (cd dist && shasum -a 256 -- *.shortcut > SHA256SUMS.txt)
+      - name: Upload signed download
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: orendrix-text-mail-input-check
+          path: dist/
+          if-no-files-found: error
+          retention-days: 2
