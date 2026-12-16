@@ -44,8 +44,12 @@ jobs:
           done < <(find "$tmp/compiler" -type f -iname 'cherri*' -print)
           if [ -z "$compiler" ]; then echo 'No Cherri executable was found in the pinned archive'; exit 1; fi
           chmod +x "$compiler"
-          "$compiler" "$GITHUB_WORKSPACE/mail-input-check.cherri" --skip-sign --output="$tmp/unsigned.shortcut"
-          test -s "$tmp/unsigned.shortcut"
+          mkdir -p "$tmp/source"
+          cp "$GITHUB_WORKSPACE/mail-input-check.cherri" "$tmp/source/"
+          "$compiler" "$tmp/source/mail-input-check.cherri" --skip-sign
+          generated="$(find "$tmp/source" -maxdepth 1 -type f -name '*_unsigned.shortcut' -print)"
+          if [ ! -s "$generated" ]; then echo 'Cherri did not emit a single unsigned Shortcut'; exit 1; fi
+          cp "$generated" "$tmp/unsigned.shortcut"
       - name: Sign and verify the output file
         shell: bash
         run: |
