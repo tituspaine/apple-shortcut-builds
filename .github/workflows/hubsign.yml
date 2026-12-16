@@ -1,10 +1,6 @@
 name: Sign generic Shortcut with HubSign
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/hubsign.yml'
 
 permissions:
   contents: read
