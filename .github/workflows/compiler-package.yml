@@ -1,8 +1,6 @@
 name: Cache upstream Cherri compiler for private build
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/compiler-package.yml']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
