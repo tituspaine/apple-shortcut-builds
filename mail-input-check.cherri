@@ -1,0 +1,10 @@
+#define name Orendrix Text Mail Input Check
+#define inputs text
+
+// Phone-only probe. Never display the input, access contacts, send or make a network request.
+@received = "{ShortcutInput}"
+if @received contains "ORX-INPUT-4B91-FIXTURE" {
+    showNotification("The fictional Mail body marker reached Shortcuts. No text was sent.", "Orendrix Text", false)
+} else {
+    showNotification("The fictional Mail body marker was not available. No text was sent.", "Orendrix Text", false)
+}

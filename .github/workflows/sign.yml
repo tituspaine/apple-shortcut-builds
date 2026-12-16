@@ -1,0 +1,59 @@
+name: Sign generic Mail input Shortcut
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/sign.yml'
+      - 'mail-input-check.cherri'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sign:
+    if: github.event.repository.private == false && github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify compiler and build unsigned file
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$(uname -m)" in
+            arm64) arch=arm64; digest=745f96c60d09406725ad5ef846307fddd3a965c3dcf52b70b552895509a340ec ;;
+            x86_64) arch=x86_64; digest=637bf9ef7e9ad6abc66bc15dd20d4f671db428bddbd8f8fb7e42baa16ebe0873 ;;
+            *) exit 1 ;;
+          esac
+          tmp="$RUNNER_TEMP/apple-shortcut-build"
+          mkdir -p "$tmp/compiler" dist
+          curl --fail --silent --show-error --location --max-time 45 \
+            "https://github.com/electrikmilk/cherri/releases/download/v2.4.0/cherri_darwin-$arch.zip" \
+            --output "$tmp/cherri.zip"
+          printf '%s  %s\n' "$digest" "$tmp/cherri.zip" | shasum -a 256 --check
+          unzip -q "$tmp/cherri.zip" -d "$tmp/compiler"
+          compiler="$(find "$tmp/compiler" -type f -name cherri -print -quit)"
+          test -n "$compiler"
+          chmod +x "$compiler"
+          "$compiler" "$GITHUB_WORKSPACE/mail-input-check.cherri" --skip-sign --output="$tmp/unsigned.shortcut"
+          test -s "$tmp/unsigned.shortcut"
+      - name: Sign and verify the output file
+        shell: bash
+        run: |
+          set -euo pipefail
+          unsigned="$RUNNER_TEMP/apple-shortcut-build/unsigned.shortcut"
+          signed="dist/Orendrix-Text-Mail-Input-Check.shortcut"
+          shortcuts sign --mode anyone --input "$unsigned" --output "$signed"
+          test -s "$signed"
+          if cmp -s "$unsigned" "$signed"; then echo 'Output remained unsigned'; exit 1; fi
+          (cd dist && shasum -a 256 -- *.shortcut > SHA256SUMS.txt)
+      - name: Upload signed download
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: orendrix-text-mail-input-check
+          path: dist/
+          if-no-files-found: error
+          retention-days: 2
