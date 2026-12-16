@@ -35,8 +35,14 @@ jobs:
             --output "$tmp/cherri.zip"
           printf '%s  %s\n' "$digest" "$tmp/cherri.zip" | shasum -a 256 --check
           unzip -q "$tmp/cherri.zip" -d "$tmp/compiler"
-          compiler="$(find "$tmp/compiler" -type f -name cherri -print -quit)"
-          test -n "$compiler"
+          compiler=""
+          while IFS= read -r candidate; do
+            if file -b "$candidate" | grep -q 'Mach-O'; then
+              compiler="$candidate"
+              break
+            fi
+          done < <(find "$tmp/compiler" -type f -iname 'cherri*' -print)
+          if [ -z "$compiler" ]; then echo 'No Cherri executable was found in the pinned archive'; exit 1; fi
           chmod +x "$compiler"
           "$compiler" "$GITHUB_WORKSPACE/mail-input-check.cherri" --skip-sign --output="$tmp/unsigned.shortcut"
           test -s "$tmp/unsigned.shortcut"
