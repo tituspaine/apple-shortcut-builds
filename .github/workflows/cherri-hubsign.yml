@@ -1,8 +1,6 @@
 name: Build generic Shortcut with Cherri signer
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/cherri-hubsign.yml']
+  workflow_dispatch:
 
 permissions:
   contents: read
