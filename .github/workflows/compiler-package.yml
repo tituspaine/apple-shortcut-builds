@@ -1,0 +1,31 @@
+name: Cache upstream Cherri compiler for private build
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/compiler-package.yml']
+permissions:
+  contents: read
+jobs:
+  package:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Fetch and verify upstream archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir dist
+          curl --fail --silent --show-error --location --max-time 45 \
+            https://github.com/electrikmilk/cherri/releases/download/v2.4.0/cherri_linux-x86_64.zip \
+            --output dist/cherri_linux-x86_64.zip
+          printf '%s  %s\n' '160c2d71c2a3653a20f0b80a1e7505ee846137ef17e209f511c873e4471b8e44' 'dist/cherri_linux-x86_64.zip' | sha256sum -c
+          curl --fail --silent --show-error --location --max-time 45 \
+            https://github.com/electrikmilk/cherri/archive/refs/tags/v2.4.0.tar.gz \
+            --output dist/cherri-v2.4.0-source.tar.gz
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cherri-v2.4.0-linux-and-source
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
