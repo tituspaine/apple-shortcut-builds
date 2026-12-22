@@ -1,0 +1,47 @@
+name: Sign Orendrix texting Shortcuts
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/sign-orendrix-texting.yml'
+      - 'orendrix-texting/unsigned/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sign-orendrix-texting
+  cancel-in-progress: false
+
+jobs:
+  sign:
+    if: github.event.repository.private == false && github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Sign each Shortcut
+        shell: bash
+        run: |
+          set -euo pipefail
+          out=downloads/orendrix-texting
+          mkdir -p "$out"
+          for f in orendrix-texting/unsigned/*-unsigned.shortcut; do
+            name="$(basename "$f" -unsigned.shortcut)"
+            shortcuts sign --mode anyone --input "$f" --output "$out/$name.shortcut"
+            test -s "$out/$name.shortcut"
+            test "$(head -c 4 "$out/$name.shortcut")" = AEA1
+          done
+          (cd "$out" && shasum -a 256 -- *.shortcut > SHA256SUMS.txt)
+          cat "$out/SHA256SUMS.txt"
+      - name: Commit the signed files
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add downloads/orendrix-texting
+          git diff --cached --quiet && exit 0
+          git commit -m 'Signed Orendrix texting Shortcuts'
+          git push origin HEAD:main
