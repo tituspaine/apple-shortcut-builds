@@ -17,23 +17,27 @@ concurrency:
 jobs:
   sign:
     if: github.event.repository.private == false && github.ref == 'refs/heads/main'
-    runs-on: macos-15
-    timeout-minutes: 8
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - name: Sign each Shortcut
+      - name: Sign each Shortcut with HubSign (the signer Cherri 2.4.0 uses off macOS)
         shell: bash
         run: |
           set -euo pipefail
           out=downloads/orendrix-texting
-          mkdir -p "$out"
+          mkdir -p "$out" "$RUNNER_TEMP/req"
           for f in orendrix-texting/unsigned/*-unsigned.shortcut; do
             name="$(basename "$f" -unsigned.shortcut)"
-            shortcuts sign --mode anyone --input "$f" --output "$out/$name.shortcut"
-            test -s "$out/$name.shortcut"
+            python3 -I -c 'import json,plistlib,sys; wf=plistlib.load(open(sys.argv[1],"rb")); json.dump({"shortcutName":sys.argv[2],"shortcut":plistlib.dumps(wf,fmt=plistlib.FMT_XML).decode()},open(sys.argv[3],"w"))' "$f" "${name//-/ }" "$RUNNER_TEMP/req/$name.json"
+            curl --fail --silent --show-error --max-time 60 --proto '=https' \
+              -H 'Content-Type: application/json' -H 'User-Agent: cherri/2.4.0' \
+              --data-binary "@$RUNNER_TEMP/req/$name.json" \
+              --output "$out/$name.shortcut" https://hubsign.routinehub.services/sign
             test "$(head -c 4 "$out/$name.shortcut")" = AEA1
+            sleep 5
           done
-          (cd "$out" && shasum -a 256 -- *.shortcut > SHA256SUMS.txt)
+          (cd "$out" && sha256sum -- *.shortcut > SHA256SUMS.txt)
           cat "$out/SHA256SUMS.txt"
       - name: Commit the signed files
         shell: bash
